@@ -3,11 +3,15 @@
         <filename>NetBird.js</filename>
         <endpoints>
             <endpoint>/api/netbird/service/status</endpoint>
+            <endpoint>/api/netbird/service/carpStatus</endpoint>
             <endpoint>/api/netbird/status/status</endpoint>
         </endpoints>
         <translations>
             <title>NetBird</title>
             <serviceDisabled>NetBird service is not running</serviceDisabled>
+            <carpStandby>CARP standby</carpStandby>
+            <carpMissing>Configured CARP VIP not found</carpMissing>
+            <carpUnknown>Unable to determine CARP status</carpUnknown>
             <connected>Connected</connected>
             <disconnected>Disconnected</disconnected>
             <fqdn>FQDN</fqdn>

@@ -29,6 +29,7 @@
 namespace OPNsense\Netbird\Api;
 
 use OPNsense\Base\ApiMutableServiceControllerBase;
+use OPNsense\Core\Backend;
 
 /**
  * Class ServiceController
@@ -40,4 +41,20 @@ class ServiceController extends ApiMutableServiceControllerBase
     protected static $internalServiceEnabled = 'general.enable';
     protected static $internalServiceTemplate = 'OPNsense/Netbird';
     protected static $internalServiceName = 'netbird';
+
+    public function carpStatusAction(): array
+    {
+        $backend = new Backend();
+        $data = json_decode((string)$backend->configdRun('netbird carp-status'), true);
+        if (json_last_error() === JSON_ERROR_NONE && is_array($data)) {
+            return $data;
+        }
+
+        return [
+            'configured' => false,
+            'allowed' => false,
+            'group' => null,
+            'status' => 'UNKNOWN',
+        ];
+    }
 }

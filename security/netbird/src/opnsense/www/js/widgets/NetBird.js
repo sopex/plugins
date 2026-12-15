@@ -48,6 +48,20 @@ export default class NetBird extends BaseTableWidget {
     async onWidgetTick() {
         const serviceStatusData = await this.ajaxCall('/api/netbird/service/status');
         if (!serviceStatusData || serviceStatusData.status !== 'running') {
+            if (serviceStatusData && serviceStatusData.status === 'stopped') {
+                const carp = await this.ajaxCall('/api/netbird/service/carpStatus');
+                if (carp && carp.status === 'UNKNOWN') {
+                    this.displayError(this.translations.carpUnknown);
+                    return;
+                }
+                if (carp && carp.configured && carp.allowed === false) {
+                    const msg = carp.group
+                        ? `${this.translations.carpStandby} (${carp.group}: ${carp.status})`
+                        : this.translations.carpMissing;
+                    this.displayError(msg);
+                    return;
+                }
+            }
             this.displayError(this.translations.serviceDisabled);
             return;
         }

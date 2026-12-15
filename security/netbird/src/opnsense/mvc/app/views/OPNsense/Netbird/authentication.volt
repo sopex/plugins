@@ -33,17 +33,33 @@
         ajaxGet('/api/netbird/settings/get', {}, (settings) => {
             const isEnabled = settings?.settings?.general?.enable === '1';
 
-            const updateUI = (isConnected) => {
+            const updateUI = (isConnected, carp = null) => {
                 const $connectBtn = $("#connectBtn");
                 const $disconnectBtn = $("#disconnectBtn");
+                const isCarpUnknown = Boolean(carp && carp.status === 'UNKNOWN');
+                const isCarpStandby = Boolean(carp && carp.configured && carp.allowed === false);
+                const hideActions = !isEnabled || isCarpStandby || isCarpUnknown;
 
-                $("#netbird-actions").toggleClass("hidden", !isEnabled);
+                $("#netbird-actions").toggleClass("hidden", hideActions);
 
                 let message;
                 let type;
                 if (!isEnabled) {
                     message = "{{ lang._('Enable NetBird first') }}";
                     type = "warning";
+                } else if (isCarpUnknown) {
+                    message = "{{ lang._('Unable to determine NetBird CARP status.') }}";
+                    type = isError ? "danger" : "warning";
+                } else if (isCarpStandby) {
+                    if (carp.group) {
+                        message = "{{ lang._('NetBird is in CARP standby') }}" +
+                            ` (${carp.group}: ${carp.status}). ` +
+                            "{{ lang._('Register this firewall before configuring CARP dependency or while it is CARP MASTER.') }}";
+                        type = isError ? "danger" : "info";
+                    } else {
+                        message = "{{ lang._('NetBird is held stopped because the configured CARP virtual IP could not be found.') }}";
+                        type = isError ? "danger" : "warning";
+                    }
                 } else {
                     message = isConnected
                         ? "{{ lang._('NetBird is connected') }}"
@@ -55,8 +71,8 @@
                     message += "\n" + actionOutput;
                 }
 
-                $connectBtn.toggleClass("hidden", !isEnabled || isConnected);
-                $disconnectBtn.toggleClass("hidden", !isEnabled || !isConnected);
+                $connectBtn.toggleClass("hidden", hideActions || isConnected);
+                $disconnectBtn.toggleClass("hidden", hideActions || !isConnected);
                 $("#authentication\\.setupKey").attr(
                     "placeholder",
                     isConnected
@@ -75,9 +91,21 @@
             if (!isEnabled) {
                 updateUI(false);
             } else {
-                ajaxGet('/api/netbird/status/status', {}, (data) => {
-                    const isConnected = data?.management?.connected === true;
-                    updateUI(isConnected);
+                ajaxGet('/api/netbird/service/carpStatus', {}, (carp) => {
+                    if (carp && (carp.status === 'UNKNOWN' || (carp.configured && carp.allowed === false))) {
+                        updateUI(false, carp);
+                        return;
+                    }
+                    ajaxGet('/api/netbird/service/status', {}, (svc) => {
+                        if (!svc || svc.status !== 'running') {
+                            updateUI(false, carp);
+                            return;
+                        }
+                        ajaxGet('/api/netbird/status/status', {}, (data) => {
+                            const isConnected = data?.management?.connected === true;
+                            updateUI(isConnected, carp);
+                        });
+                    });
                 });
             }
         });

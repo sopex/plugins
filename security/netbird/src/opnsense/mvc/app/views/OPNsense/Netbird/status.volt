@@ -99,9 +99,34 @@
                 .append($('<thead></thead>').append($headerRow), $tbody);
         }
 
-        function renderConnectionStatus(status) {
+        function renderConnectionStatus(status, carp = null) {
             const $connStatus = $("#connStatus").empty();
             if (!status || Object.keys(status).length === 0) {
+                if (carp && carp.status === 'UNKNOWN') {
+                    $connStatus.append(
+                        $('<div class="alert alert-warning"></div>').text(
+                            "{{ lang._('Unable to determine NetBird CARP status.') }}"
+                        )
+                    );
+                    return;
+                }
+                if (carp && carp.configured && carp.allowed === false) {
+                    if (carp.group) {
+                        $connStatus.append(
+                            $('<div class="alert alert-info"></div>').text(
+                                "{{ lang._('NetBird is in CARP standby') }}" +
+                                ` (${carp.group}: ${carp.status}).`
+                            )
+                        );
+                    } else {
+                        $connStatus.append(
+                            $('<div class="alert alert-warning"></div>').text(
+                                "{{ lang._('NetBird is held stopped because the configured CARP virtual IP could not be found.') }}"
+                            )
+                        );
+                    }
+                    return;
+                }
                 $connStatus.append(
                     $('<div class="alert alert-warning"></div>').text("{{ lang._('No status available.') }}")
                 );
@@ -340,15 +365,39 @@
             const $refreshIcon = $("#refreshBtnIcon");
             $refreshIcon.addClass("fa-spin");
 
-            ajaxGet('/api/netbird/status/status', {}, (data) => {
+            const finish = (data, carp = null) => {
                 statusInFlight = false;
                 $refreshIcon.removeClass("fa-spin");
-                renderConnectionStatus(data);
+                renderConnectionStatus(data, carp);
                 renderPeersTable(data);
 
                 const isConnected = data?.management?.connected === true;
                 $peersDetailContainer.toggleClass("hidden", !isConnected);
-            });
+            };
+
+            const onCarpFail = () => {
+                finish({}, { status: 'UNKNOWN' });
+            };
+
+            const onStatusFail = () => {
+                finish({});
+            };
+
+            ajaxGet('/api/netbird/service/carpStatus', {}, (carp) => {
+                if (carp && (carp.status === 'UNKNOWN' || (carp.configured && carp.allowed === false))) {
+                    finish({}, carp);
+                    return;
+                }
+                ajaxGet('/api/netbird/service/status', {}, (svc) => {
+                    if (!svc || svc.status !== 'running') {
+                        finish({}, carp);
+                        return;
+                    }
+                    ajaxGet('/api/netbird/status/status', {}, (data) => {
+                        finish(data, carp);
+                    }).fail(onStatusFail);
+                }).fail(onStatusFail);
+            }).fail(onCarpFail);
         }
 
         $("#refreshBtn").on("click", () => {
